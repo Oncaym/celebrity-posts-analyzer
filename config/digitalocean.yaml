@@ -1,0 +1,88 @@
+name: celebrity-posts-analyzer
+region: nyc
+
+databases:
+  - name: celebrity-db
+    engine: PG
+    version: "15"
+    size: basic-xs
+    num_nodes: 1
+
+services:
+  # Backend API
+  - name: api
+    github:
+      repo: your-username/celebrity-posts-analyzer
+      branch: main
+      deploy_on_push: true
+    source_dir: /backend
+    environment_slug: python
+    run_command: uvicorn main:app --host 0.0.0.0 --port 8080
+    http_port: 8080
+    instance_count: 1
+    instance_size_slug: basic-xxs
+    
+    envs:
+      - key: DATABASE_URL
+        scope: RUN_TIME
+        type: SECRET
+        value: ${celebrity-db.DATABASE_URL}
+      
+      - key: REPLICATE_API_TOKEN
+        scope: RUN_TIME
+        type: SECRET
+        value: ${REPLICATE_API_TOKEN}
+      
+      - key: DO_SPACES_KEY
+        scope: RUN_TIME
+        type: SECRET
+        value: ${DO_SPACES_KEY}
+      
+      - key: DO_SPACES_SECRET
+        scope: RUN_TIME
+        type: SECRET
+        value: ${DO_SPACES_SECRET}
+      
+      - key: REDIS_URL
+        scope: RUN_TIME
+        value: ${redis.REDIS_URL}
+    
+    health_check:
+      http_path: /health
+
+  # Frontend
+  - name: frontend
+    github:
+      repo: your-username/celebrity-posts-analyzer
+      branch: main
+      deploy_on_push: true
+    source_dir: /frontend
+    environment_slug: node-js
+    build_command: npm install && npm run build
+    run_command: npm run preview -- --host 0.0.0.0 --port 8080
+    http_port: 8080
+    instance_count: 1
+    instance_size_slug: basic-xxs
+    
+    envs:
+      - key: VITE_API_URL
+        scope: BUILD_AND_RUN_TIME
+        value: ${api.PUBLIC_URL}/api
+
+# Redis for caching and task queue
+jobs:
+  - name: redis
+    kind: REDIS
+    version: "7"
+    size: basic-xs
+
+# Optional: Background worker for scheduled tasks
+# - name: worker
+#   github:
+#     repo: your-username/celebrity-posts-analyzer
+#     branch: main
+#   source_dir: /backend
+#   environment_slug: python
+#   run_command: celery -A app.tasks worker --loglevel=info
+#   instance_count: 1
+#   instance_size_slug: basic-xxs
